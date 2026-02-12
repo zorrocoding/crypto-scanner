@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Scanner V1.6 | Direct Orderbook</title>
+    <style>
+        :root { --primary: #3b82f6; --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --success: #10b981; --gold: #60a5fa; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+        .container { max-width: 1000px; margin: auto; background: var(--card); padding: 25px; border-radius: 20px; }
+        .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        td, th { padding: 12px; border-bottom: 1px solid #334155; text-align: left; }
+        .golden { background: rgba(59, 130, 246, 0.1); border-left: 5px solid var(--gold); }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h2>🚀 Scanner V1.6 <small style="font-size:12px; color:#64748b;">(Direct Access)</small></h2>
+            <div id="status" style="color:var(--gold)">Status: Checking APIs...</div>
+        </div>
+        <table>
+            <thead><tr><th>Asset</th><th>Buy @ IDX</th><th>Sell @ BIN</th><th>Profit (Net)</th></tr></thead>
+            <tbody id="table-body"></tbody>
+        </table>
+    </div>
+
+<script>
+async function updateData() {
+    const tbody = document.getElementById('table-body');
+    const status = document.getElementById('status');
+    const capital = 10000000;
+
+    try {
+        // Fetching directly (Requires Extension or Local Server)
+        const [idxSum, binBook, usdtRes] = await Promise.all([
+            fetch('https://indodax.com/api/summaries').then(r => r.json()),
+            fetch('https://api.binance.com/api/v3/ticker/bookTicker').then(r => r.json()),
+            fetch('https://indodax.com/api/ticker/usdt_idr').then(r => r.json())
+        ]);
+
+        const usdtRate = parseFloat(usdtRes.ticker.last);
+        const binMap = Object.fromEntries(binBook.map(i => [i.symbol, i]));
+        let pairs = [];
+
+        for (let key in idxSum.tickers) {
+            if (key.endsWith('_idr')) {
+                const ticker = key.replace('_idr', '').toUpperCase();
+                const binTicker = ticker + 'USDT';
+                if (binMap[binTicker]) {
+                    const buy = parseFloat(idxSum.tickers[key].sell);
+                    const sell = parseFloat(binMap[binTicker].bidPrice) * usdtRate;
+                    const netProfit = (capital * ((sell - buy) / buy)) - (capital * 0.008);
+
+                    if (parseFloat(idxSum.tickers[key].vol_idr) > 100000000) {
+                        pairs.push({ ticker, buy, sell, netProfit });
+                    }
+                }
+            }
+        }
+
+        pairs.sort((a, b) => b.netProfit - a.netProfit);
+        status.innerText = "Last Updated: " + new Date().toLocaleTimeString();
+        tbody.innerHTML = pairs.map(p => `
+            <tr class="${p.netProfit > 150000 ? 'golden' : ''}">
+                <td><b>${p.ticker}</b></td>
+                <td style="color:#ef4444">${p.buy.toLocaleString()}</td>
+                <td style="color:#10b981">${p.sell.toLocaleString(undefined,{maximumFractionDigits:0})}</td>
+                <td style="font-weight:bold">Rp ${p.netProfit.toLocaleString('id-ID', {maximumFractionDigits:0})}</td>
+            </tr>
+        `).join('');
+    } catch (e) {
+        status.innerText = "⚠️ Blocked! Enable CORS Extension & Refresh.";
+    }
+}
+updateData();
+setInterval(updateData, 15000);
+</script>
+</body>
+</html>
